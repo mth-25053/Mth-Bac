@@ -163,7 +163,7 @@ The returned `decision` must translate correctly (Arabic: `الدورة التك
 - `WebSite` structured data (JSON-LD, schema.org) describing MoriBac accurately as an independent results platform.
 - `app/robots.ts` allows public pages and disallows `/admin/` and every `/api/*` route (JSON endpoints have no indexable content).
 - `app/sitemap.ts` lists indexable pages with `lastModified` for freshness signals.
-- Arabic is served as the default `<html lang>`/`dir="rtl"` on first paint (no client-side flash), with `og:locale`/`og:locale:alternate` declaring both languages. The site uses one cookie-selected locale per URL rather than per-locale routes, so no `hreflang` alternates are declared — that would require separate `/ar`/`/fr` URLs, a routing change out of scope for this pass (see ARCHITECTURE.md).
+- Arabic is served as the default `<html lang>`/`dir="rtl"` on first paint (no client-side flash), with `og:locale`/`og:locale:alternate` declaring both languages. The site uses one cookie-selected locale per URL (resolved by edge rewrites onto internal per-locale pages, see ARCHITECTURE.md §1.1) rather than public per-locale URLs, so no `hreflang` alternates are declared — that would require separate `/ar`/`/fr` URLs, a routing change out of scope for this pass (see ARCHITECTURE.md).
 
 ## Verification commands
 

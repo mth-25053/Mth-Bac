@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { recordAudit } from "@/lib/audit-log";
 import { databaseUnavailable } from "@/lib/database-errors";
 import { db } from "@/lib/db";
+import { revalidatePublicContent } from "@/lib/public-cache";
 import { authorizeMutation, apiError } from "@/lib/http";
 import { clientIp } from "@/lib/security";
 import { settingsSchema } from "@/lib/validation";
@@ -16,6 +17,7 @@ export async function PUT(request: Request) {
     const existing = await db.setting.findMany({ where: { key: { in: keys } } });
     const previousValue = Object.fromEntries(existing.map((setting) => [setting.key, setting.value]));
     await db.$transaction(Object.entries(parsed.data).map(([key, value]) => db.setting.upsert({ where: { key }, create: { key, value }, update: { value } })));
+    revalidatePublicContent();
     await recordAudit({
       adminId: auth.session.adminId,
       action: "settings.update",

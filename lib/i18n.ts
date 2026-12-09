@@ -175,7 +175,7 @@ export async function getLocale(): Promise<Locale> {
   return value === "fr" ? "fr" : "ar";
 }
 
-export async function getDictionary() {
-  const locale = await getLocale();
-  return { locale, dict: dictionaries[locale] };
+/** Static lookup for prerendered public pages, which take their locale from the route, never from cookies. */
+export function dictionaryFor(locale: Locale): Dictionary {
+  return dictionaries[locale];
 }

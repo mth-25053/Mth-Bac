@@ -1,4 +1,3 @@
-import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { recordAudit } from "@/lib/audit-log";
@@ -7,6 +6,7 @@ import { db } from "@/lib/db";
 import { authorizeMutation, apiError } from "@/lib/http";
 import { logRequest, logRequestError, requestId } from "@/lib/request-log";
 import { clientIp } from "@/lib/security";
+import { revalidatePublicContent } from "@/lib/public-cache";
 
 const actionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.enum(["publish", "hide", "default"]) }).strict(),
@@ -43,8 +43,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
       where: { id },
       data: { labelAr: parsed.data.labelAr || null, labelFr: parsed.data.labelFr || null }
     });
-    revalidateTag("published-year", "default");
-    revalidateTag("filter-options", "default");
+    revalidatePublicContent();
     await recordAudit({
       adminId: auth.session.adminId,
       action: `year.${parsed.data.action}`,
@@ -71,8 +70,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
     const year = await db.examYear.findUnique({ where: { id }, select: { id: true, year: true, isPublished: true, isDefault: true } });
     if (!year) return apiError("YEAR_NOT_FOUND", 404);
     await db.examYear.delete({ where: { id } });
-    revalidateTag("published-year", "default");
-    revalidateTag("filter-options", "default");
+    revalidatePublicContent();
     await recordAudit({
       adminId: auth.session.adminId,
       action: "year.delete",

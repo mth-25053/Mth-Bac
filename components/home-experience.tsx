@@ -32,17 +32,16 @@ export function HomeExperience({
 }: {
   dict: Dictionary;
   locale: Locale;
-  initialMeta: Meta | null;
+  initialMeta: Meta;
   initialRankings: RankingsResponse | null;
 }) {
   const [mode, setMode] = useState<"number" | "name">("number");
   const [number, setNumber] = useState("");
-  const [edition, setEdition] = useState(editionKey(initialMeta?.year, initialMeta?.session));
+  const [edition, setEdition] = useState(editionKey(initialMeta.year, initialMeta.session));
   const { year, session } = parseEditionKey(edition);
   const [searching, setSearching] = useState(false);
   const [searchError, setSearchError] = useState("");
   const [candidate, setCandidate] = useState<CandidateView | null>(null);
-  const [meta, setMeta] = useState<Meta | null>(initialMeta);
 
   const [nameQuery, setNameQuery] = useState("");
   const [nameResults, setNameResults] = useState<NameMatch[]>([]);
@@ -151,34 +150,11 @@ export function HomeExperience({
     }
   }
 
+  // Shared result links (`/?number=…`) open the candidate straight away. The edition was
+  // already resolved on the server from `?year=`/`?session=` (see lib/public-routes.ts).
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const urlNumber = params.get("number");
-
-    if (initialMeta) {
-      if (urlNumber && /^\d+$/.test(urlNumber)) openCandidate(urlNumber, editionKey(initialMeta.year, initialMeta.session));
-      return;
-    }
-
-    let cancelled = false;
-    fetch("/api/public/meta")
-      .then((response) => (response.ok ? response.json() : Promise.reject()))
-      .then((data: Meta) => {
-        if (cancelled) return;
-        setMeta(data);
-        const urlYear = params.get("year");
-        const urlSession = params.get("session");
-        // A bare ?year= with no ?session= (legacy links) only counts as a match
-        // when it's unambiguous for that year - i.e. exactly one published
-        // edition shares that year, or the requested session matches exactly.
-        const matches = urlYear ? data.years.filter((y) => String(y.year) === urlYear && (!urlSession || y.session === urlSession)) : [];
-        const resolved = matches.length === 1 ? matches[0] : (urlSession ? undefined : matches[0]);
-        const resolvedEdition = resolved ? editionKey(resolved.year, resolved.session) : editionKey(data.year, data.session);
-        if (resolvedEdition) setEdition(resolvedEdition);
-        if (urlNumber && /^\d+$/.test(urlNumber)) openCandidate(urlNumber, resolvedEdition);
-      })
-      .catch(() => undefined);
-    return () => { cancelled = true; };
+    const urlNumber = new URLSearchParams(window.location.search).get("number");
+    if (urlNumber && /^\d+$/.test(urlNumber)) openCandidate(urlNumber, editionKey(initialMeta.year, initialMeta.session));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -253,12 +229,12 @@ export function HomeExperience({
       <p className="mt-1.5 text-xs font-bold" style={{ fontFamily: "var(--font-arabic)", color: "var(--muted)" }} dir="rtl" lang="ar">{dict.designCredit}</p>
       <p className="muted mt-5 max-w-lg text-base leading-7 sm:text-lg">{dict.heroText}</p>
 
-      {meta?.notices[locale] && <aside className="mt-8 max-w-xl rounded-xl border bg-[var(--accent-soft)] p-4 font-bold text-[var(--accent-strong)]" role="status">{meta.notices[locale]}</aside>}
+      {initialMeta.notices[locale] && <aside className="mt-8 max-w-xl rounded-xl border bg-[var(--accent-soft)] p-4 font-bold text-[var(--accent-strong)]" role="status">{initialMeta.notices[locale]}</aside>}
 
       {!candidate && <div className="surface mt-10 w-full max-w-xl p-6 sm:p-8">
-        {meta && meta.years.length > 1 && <div className="mb-5 flex justify-center">
+        {initialMeta.years.length > 1 && <div className="mb-5 flex justify-center">
           <select aria-label={dict.publishedYear} className="field !w-auto !min-h-10 !py-1" value={edition} onChange={(event) => { setEdition(event.target.value); setSearchError(""); }}>
-            {meta.years.map((y) => <option key={editionKey(y.year, y.session)} value={editionKey(y.year, y.session)}>{(locale === "ar" ? y.labelAr : y.labelFr) || `BAC ${y.year}`}</option>)}
+            {initialMeta.years.map((y) => <option key={editionKey(y.year, y.session)} value={editionKey(y.year, y.session)}>{(locale === "ar" ? y.labelAr : y.labelFr) || `BAC ${y.year}`}</option>)}
           </select>
         </div>}
 
@@ -340,11 +316,11 @@ export function HomeExperience({
     </section>
 
     <div ref={resultRef} />
-    {candidate && meta?.year && <section className="shell mb-6 sm:mb-10">
-      <ResultCard candidate={candidate} dict={dict} locale={locale} year={Number(year) || meta.year} session={session || meta.session || undefined} />
+    {candidate && initialMeta.year && <section className="shell mb-6 sm:mb-10">
+      <ResultCard candidate={candidate} dict={dict} locale={locale} year={Number(year) || initialMeta.year} session={session || initialMeta.session || undefined} />
       <div className="mt-6 text-center"><button className="button secondary" onClick={reset}>{dict.searchAgain}</button></div>
     </section>}
 
-    {meta?.year && <RankingsSection dict={dict} locale={locale} initialYear={meta.year} initialSession={meta.session ?? undefined} years={meta.years} initialOptions={meta.options} initialData={meta.year === initialMeta?.year ? initialRankings : null} onSelectCandidate={openCandidate} />}
+    {initialMeta.year && <RankingsSection dict={dict} locale={locale} initialYear={initialMeta.year} initialSession={initialMeta.session ?? undefined} years={initialMeta.years} initialOptions={initialMeta.options} initialData={initialRankings} onSelectCandidate={openCandidate} />}
   </>;
 }

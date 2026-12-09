@@ -1,9 +1,12 @@
 import type { NextConfig } from "next";
+import { buildPublicRewrites } from "./lib/public-routes";
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
   compress: true,
   experimental: { optimizePackageImports: ["lucide-react"] },
+  // Public URLs stay unchanged; see lib/public-routes.ts for how they map onto CDN-cached pages.
+  rewrites: async () => buildPublicRewrites(),
   headers: async () => [
     {
       source: "/:path*",

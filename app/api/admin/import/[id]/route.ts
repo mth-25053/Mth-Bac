@@ -1,4 +1,3 @@
-import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { recordAudit } from "@/lib/audit-log";
 import { db } from "@/lib/db";
@@ -14,6 +13,7 @@ import { emitAlert } from "@/lib/monitoring";
 import { logRequest, logRequestError, requestId } from "@/lib/request-log";
 import { clientIp } from "@/lib/security";
 import { importActionSchema } from "@/lib/validation";
+import { revalidatePublicContent } from "@/lib/public-cache";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -69,8 +69,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
 
     await insertCandidates({ examYearId: batch.examYearId, batchId: batch.id, rows: report.rows });
     await deleteImportUpload(batch.adminId, stored.uploadId).catch(() => undefined);
-    revalidateTag("published-year", "default");
-    revalidateTag("filter-options", "default");
+    revalidatePublicContent();
     await recordAudit({
       adminId: auth.session.adminId,
       action: "import.complete",
@@ -116,8 +115,7 @@ export async function DELETE(request: Request, { params }: { params: Promise<{ i
       if (remainingBatches === 0 && remainingCandidates === 0) await tx.examYear.delete({ where: { id: batch.examYearId } });
       return { deletedCandidates: deleted.count, year: batch.examYear.year, fileName: batch.fileName };
     });
-    revalidateTag("published-year", "default");
-    revalidateTag("filter-options", "default");
+    revalidatePublicContent();
     await recordAudit({
       adminId: auth.session.adminId,
       action: "import.undo",

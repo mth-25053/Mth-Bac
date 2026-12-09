@@ -1,4 +1,3 @@
-import { revalidateTag } from "next/cache";
 import { NextResponse } from "next/server";
 import { recordAudit } from "@/lib/audit-log";
 import { databaseUnavailable, isDatabaseError } from "@/lib/database-errors";
@@ -15,6 +14,7 @@ import { emitAlert } from "@/lib/monitoring";
 import { logRequest, logRequestError, requestId } from "@/lib/request-log";
 import { clientIp } from "@/lib/security";
 import { yearSchema } from "@/lib/validation";
+import { revalidatePublicContent } from "@/lib/public-cache";
 
 export const runtime = "nodejs";
 export const maxDuration = 300;
@@ -92,8 +92,7 @@ export async function POST(request: Request) {
 
     stage = "candidate-import-transaction";
     await insertCandidates({ examYearId: validation.examYear.id, batchId: validation.batch.id, rows: report.rows });
-    revalidateTag("published-year", "default");
-    revalidateTag("filter-options", "default");
+    revalidatePublicContent();
     await recordAudit({
       adminId: auth.session.adminId,
       action: "import.commit",

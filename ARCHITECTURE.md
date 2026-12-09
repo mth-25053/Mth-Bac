@@ -6,9 +6,17 @@ This document describes how the application is put together. It is a companion t
 
 MoriBac is a single Next.js 16 (App Router) application with three layers:
 
-- **Public site** — server-rendered pages (`/`, `/about`) that read the requested locale/theme from cookies, plus a client-side "experience" component that talks to read-only, cached JSON endpoints under `/api/public/*`.
+- **Public site** — pages (`/`, `/about`, `/schools/*`, `/centers/*`) prerendered per locale and served from the CDN (see §1.1), plus a client-side "experience" component that talks to read-only, cached JSON endpoints under `/api/public/*`.
 - **Admin area** — `/admin/*`, gated by `app/admin/(protected)/layout.tsx` (`requireAdmin()`), plus mutating JSON endpoints under `/api/admin/*` that all funnel through a single authorization helper.
 - **Excel import pipeline** — a schema-independent parser (`lib/excel/*`) that turns an arbitrary `.xlsx` workbook into validated candidate rows, decoupled from any specific year's column layout.
+
+### 1.1 How public pages are cached
+
+Public URLs never change, but each is served from a statically cacheable internal route under `app/localized/[locale]/…`. `next.config.ts` installs rewrites built by `lib/public-routes.ts`; they run in Vercel's edge routing layer (no function invocation), pick the locale from the `moribac_language` cookie (Arabic by default), and move the query parameters that change the rendered page (`year`, `session` on `/`; `year`, `session`, `wilaya`, `series` on roster pages) into path segments, with `-` for a missing value. Client-only parameters (`number`, `stream`) are read in the browser and never fragment the cache. Unknown URLs fall through to `[...rest]`, which renders the localized 404 with a real 404 status.
+
+Pages revalidate in the background (≤ 5 min) and on demand: every admin mutation that changes public data calls `revalidatePublicContent()` (`lib/public-cache.ts`), which expires the `published-year`, `filter-options` and `site-notice` data tags and every prerendered public page, so the next visitor sees the change. A database error during regeneration throws, so the CDN keeps the last good page instead of caching an empty one.
+
+The app has two root layouts: `app/localized/[locale]/layout.tsx` (public, locale from the route) and `app/admin/layout.tsx` (admin, always dynamic, locale from the cookie); both render `components/root-document.tsx`. Serverless functions run in `arn1` (Stockholm, `vercel.json`), next to the Supabase database in `eu-north-1`.
 
 `proxy.ts` (the Next.js 16 replacement for the historical `middleware.ts` convention) does a cheap, cookie-presence-only redirect for unauthenticated `/admin/*` requests; it is a UX fast-path only. The real authorization boundary is server-side: `requireAdmin()` verifies the signed session, and every admin API route re-validates the session, CSRF token, and admin existence independently of the proxy.
 
@@ -16,6 +24,7 @@ MoriBac is a single Next.js 16 (App Router) application with three layers:
 
 ```
 app/                    Next.js App Router: pages, layouts, and route handlers
+  localized/[locale]/*  Public pages (internal paths; visitors reach them through the rewrites in §1.1)
   admin/login           Public login page
   admin/(protected)/*   Admin dashboard, import, results, history, settings (behind requireAdmin())
   api/public/*          Unauthenticated, cached, read-only JSON endpoints
@@ -80,7 +89,7 @@ Every ranking/statistics query excludes `decision: ANNULE` (cancelled exams) —
 
 ## 7. Internationalization
 
-Two static dictionaries — `lib/i18n.ts` (public site) and `lib/admin-i18n.ts` (admin panel) — keyed `ar`/`fr`, including a `decisions` sub-map that translates the fixed decision enum. Locale is a cookie (`moribac_language`), read server-side so `<html lang>`/`dir` are correct on first paint with no client-side flash; the switcher simply flips the cookie and reloads. There are no per-locale routes — both languages are served from the same URL, which is why the site does not declare `hreflang` alternates (see the SEO section of `README.md`).
+Two static dictionaries — `lib/i18n.ts` (public site) and `lib/admin-i18n.ts` (admin panel) — keyed `ar`/`fr`, including a `decisions` sub-map that translates the fixed decision enum. Locale is a cookie (`moribac_language`), resolved by the edge rewrites (§1.1) so `<html lang>`/`dir` are correct on first paint with no client-side flash; the switcher simply flips the cookie and reloads. There are no public per-locale URLs — both languages are served from the same URL, which is why the site does not declare `hreflang` alternates (see the SEO section of `README.md`).
 
 ## 8. Deployment topology
 

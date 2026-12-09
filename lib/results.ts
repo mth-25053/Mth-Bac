@@ -304,14 +304,36 @@ export const browseResultsCached = unstable_cache(
  * browseResultsCached) the public API routes call, so this never duplicates a live
  * database read the routes wouldn't already have served from cache.
  */
+/** Every published edition, newest first - the edition picker. Invalidated with the "published-year" tag. */
+export const getPublishedEditionsCached = unstable_cache(
+  () => withDatabaseRetry(
+    () => db.examYear.findMany({ where: { isPublished: true }, orderBy: { year: "desc" }, select: { year: true, session: true, isDefault: true, labelAr: true, labelFr: true } }),
+    "published-editions-read"
+  ),
+  ["published-editions-cache"],
+  { tags: ["published-year"], revalidate: 300 }
+);
+
+/** The bilingual homepage notice. Invalidated with the "site-notice" tag whenever settings are saved. */
+export const getSiteNoticesCached = unstable_cache(
+  async () => {
+    const rows = await withDatabaseRetry(
+      () => db.setting.findMany({ where: { key: { in: ["siteNoticeAr", "siteNoticeFr"] } }, select: { key: true, value: true } }),
+      "site-notice-read"
+    );
+    const map = Object.fromEntries(rows.map((setting) => [setting.key, setting.value]));
+    return { ar: map.siteNoticeAr ?? "", fr: map.siteNoticeFr ?? "" };
+  },
+  ["site-notice-cache"],
+  { tags: ["site-notice"], revalidate: 300 }
+);
+
 export async function getHomeInitialData(requestedYear?: number, requestedSession?: ExamSession) {
-  const [year, years, noticeSettings] = await Promise.all([
+  const [year, years, notices] = await Promise.all([
     getPublishedYearCached(requestedYear, requestedSession),
-    db.examYear.findMany({ where: { isPublished: true }, orderBy: { year: "desc" }, select: { year: true, session: true, isDefault: true, labelAr: true, labelFr: true } }),
-    db.setting.findMany({ where: { key: { in: ["siteNoticeAr", "siteNoticeFr"] } }, select: { key: true, value: true } })
+    getPublishedEditionsCached(),
+    getSiteNoticesCached()
   ]);
-  const noticeMap = Object.fromEntries(noticeSettings.map((setting) => [setting.key, setting.value]));
-  const notices = { ar: noticeMap.siteNoticeAr ?? "", fr: noticeMap.siteNoticeFr ?? "" };
   if (!year) return { year: null, session: null, labelAr: null, labelFr: null, years, notices, options: { series: [], wilayas: [], centers: [], schools: [] }, rankings: null };
 
   const emptyFilters = { series: "", wilaya: "", center: "", school: "", sort: "highest", page: 1 };

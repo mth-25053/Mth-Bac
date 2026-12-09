@@ -1,7 +1,6 @@
 export const SESSION_COOKIE = "moribac_session";
 export const CSRF_COOKIE = "moribac_csrf";
 export const LANGUAGE_COOKIE = "moribac_language";
-export const THEME_COOKIE = "moribac_theme";
 export const PAGE_SIZE = 50;
 export const MAX_UPLOAD_SIZE = 15 * 1024 * 1024;
 /** Separate, larger ceiling for subject-grade files (large JSON/CSV exports), independent of MAX_UPLOAD_SIZE so widening it never affects the candidate-results importer. */

@@ -62,7 +62,6 @@ function trimmedReport(report: ValidationReport) {
   };
 }
 
-export type TrimmedGradeReport = ReturnType<typeof trimmedReport>;
 
 /**
  * Upserts a GradeImportBatch by checksum (same duplicate-file protection as

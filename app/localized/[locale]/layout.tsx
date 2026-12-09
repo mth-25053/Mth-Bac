@@ -1,13 +1,9 @@
 import type { Metadata, Viewport } from "next";
-import { cookies } from "next/headers";
-import { Manrope, Noto_Kufi_Arabic } from "next/font/google";
-import { Toaster } from "sonner";
+import { notFound } from "next/navigation";
 import "@/app/globals.css";
+import { RootDocument } from "@/components/root-document";
 import { VisitorTracker } from "@/components/visitor-tracker";
-import { LANGUAGE_COOKIE, THEME_COOKIE } from "@/lib/constants";
-
-const manrope = Manrope({ subsets: ["latin"], variable: "--font-latin", display: "swap" });
-const notoKufiArabic = Noto_Kufi_Arabic({ subsets: ["arabic"], variable: "--font-arabic", display: "swap", weight: ["400", "500", "700", "800"] });
+import { isLocale } from "@/lib/public-routes";
 
 const siteUrl = process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000";
 const description = "Plateforme bilingue de consultation des résultats du baccalauréat mauritanien : recherchez votre résultat par numéro de candidat, instantanément et en toute confidentialité.";
@@ -39,7 +35,7 @@ export const metadata: Metadata = {
 
 export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: [{ media: "(prefers-color-scheme: light)", color: "#f5f7f6" }, { media: "(prefers-color-scheme: dark)", color: "#101613" }] };
 
-const structuredData = {
+const structuredData = JSON.stringify({
   "@context": "https://schema.org",
   "@type": "WebSite",
   name: "Mth_Bac",
@@ -47,19 +43,19 @@ const structuredData = {
   description,
   inLanguage: ["ar", "fr"],
   publisher: { "@type": "Organization", name: "Mth_Bac" }
-};
+});
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const jar = await cookies();
-  const locale = jar.get(LANGUAGE_COOKIE)?.value === "fr" ? "fr" : "ar";
-  const theme = jar.get(THEME_COOKIE)?.value;
+export function generateStaticParams() {
+  return [{ locale: "ar" }, { locale: "fr" }];
+}
+
+export default async function PublicRootLayout({ children, params }: { children: React.ReactNode; params: Promise<{ locale: string }> }) {
+  const { locale } = await params;
+  if (!isLocale(locale)) notFound();
   return (
-    <html lang={locale} dir={locale === "ar" ? "rtl" : "ltr"} className={`${manrope.variable} ${notoKufiArabic.variable}${theme === "dark" ? " dark" : ""}`} suppressHydrationWarning>
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: `(()=>{try{const t=localStorage.getItem('theme');if(t==='dark'||(!t&&matchMedia('(prefers-color-scheme:dark)').matches))document.documentElement.classList.add('dark')}catch{}})()` }} />
-        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }} />
-      </head>
-      <body>{children}<Toaster position={locale === "ar" ? "bottom-left" : "bottom-right"} richColors /><VisitorTracker /></body>
-    </html>
+    <RootDocument locale={locale} head={<script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredData }} />}>
+      {children}
+      <VisitorTracker />
+    </RootDocument>
   );
 }

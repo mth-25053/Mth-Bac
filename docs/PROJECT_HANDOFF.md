@@ -835,6 +835,21 @@ Committed and pushed to `main` (git-linked Vercel auto-deploy). Live and verifie
 
 ---
 
+## Performance: public pages served from the CDN, functions moved next to the database — 2026-12-09
+
+**Problem**: the public site took 1.8–7.6 s per page. Three causes: functions ran in `iad1` (Washington) against Supabase in `eu-north-1` (Stockholm), so every query crossed the Atlantic; the root layout read cookies, so no page could be cached; and `connection_limit=1` serialized the parallel queries.
+
+**Changes** (commit `d66d6f4`):
+- `vercel.json` pins functions to `arn1` (Stockholm). `connection_limit` deliberately left at 1: raising it risks exhausting the Supabase pooler on results day, and co-location already made queries fast.
+- Public pages moved to `app/localized/[locale]/(pages)/…` and are prerendered (ISR, revalidate ≤ 5 min). Edge rewrites in `next.config.ts` (built by `lib/public-routes.ts`, covered by `tests/public-routes.test.ts`) keep every public URL unchanged, choose the locale from the `moribac_language` cookie, and map `year`/`session` (home) and `year`/`session`/`wilaya`/`series` (rosters) into path segments. See ARCHITECTURE.md §1.1.
+- `revalidatePublicContent()` (`lib/public-cache.ts`) replaces the scattered `revalidateTag` calls and is also called on settings save (homepage notice). It expires data tags immediately (`{ expire: 0 }`) and revalidates every public page.
+- Two root layouts (public / admin) sharing `components/root-document.tsx`; the theme comes only from localStorage (theme cookie removed).
+- Dead code removed: placeholder `lib/grades/csv-adapter.ts` / `excel-adapter.ts` (threw "not implemented") and their test, the never-scheduled `cleanupStaleUploadsForAllAdmins`, `THEME_COOKIE`, `TrimmedGradeReport`.
+
+**Measured on production after deploy** (from a client outside Vercel, so including ~0.25 s of connection setup): homepage, About, edition and roster pages 0.3–0.67 s total with `X-Vercel-Cache: HIT` (previously 1.8–7.6 s, never cached); candidate-number search ~0.6 s. Page content, text and markup verified identical to the previous version.
+
+**Caveat**: direct-database edits (bypassing the admin UI) now also wait for page revalidation (≤ 5 min), same as the data cache rule below.
+
 ## Standing rules for whoever continues this work
 
 - Never guess or invent academic data (subject names, coefficients, display order, any official BAC rule). If something can't be confirmed from an authoritative source, stop and ask.

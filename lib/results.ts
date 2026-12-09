@@ -195,6 +195,31 @@ export const getFilterOptionsCached = unstable_cache(
 );
 
 /**
+ * Every series, wilaya, school and exam center that exists in an edition. Public
+ * pages check URL values against it before any other query, so made-up URLs get a
+ * 404 without ever reaching the database (and never fill the page cache).
+ * Arrays, not Sets: unstable_cache stores JSON.
+ */
+export const getEditionDirectoryCached = unstable_cache(
+  (examYearId: string) => withDatabaseRetry(async () => {
+    const distinct = (column: "series" | "wilaya" | "school" | "examCenter") =>
+      db.$queryRaw<{ value: string }[]>(Prisma.sql`SELECT DISTINCT ${Prisma.raw(`"${column}"`)} AS value FROM "Candidate" WHERE "examYearId" = ${examYearId} AND ${Prisma.raw(`"${column}"`)} IS NOT NULL`);
+    const [series, wilayas, schools, centers] = await Promise.all([distinct("series"), distinct("wilaya"), distinct("school"), distinct("examCenter")]);
+    const values = (rows: { value: string }[]) => rows.map((row) => row.value);
+    return { series: values(series), wilayas: values(wilayas), schools: values(schools), centers: values(centers) };
+  }, "edition-directory-read"),
+  ["edition-directory-cache"],
+  { tags: ["filter-options"], revalidate: 300 }
+);
+
+/** Whether (year, session) - either part optional - names a published edition. Checked against the cached editions list, so arbitrary values cost no query. */
+export async function isPublishedEdition(year?: number, session?: ExamSession) {
+  if (year === undefined && session === undefined) return true;
+  const editions = await getPublishedEditionsCached();
+  return editions.some((edition) => (year === undefined || edition.year === year) && (session === undefined || edition.session === session));
+}
+
+/**
  * Ranking scope (no school/center): Top-N by average, excluding ANNULE since a
  * cancelled exam has no meaningful average to rank - mirrors candidateRank's rule.
  * Roster scope (school or center picked): every candidate regardless of decision,

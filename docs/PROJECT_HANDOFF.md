@@ -850,6 +850,20 @@ Committed and pushed to `main` (git-linked Vercel auto-deploy). Live and verifie
 
 **Caveat**: direct-database edits (bypassing the admin UI) now also wait for page revalidation (≤ 5 min), same as the data cache rule below.
 
+## Security review and hardening — 2026-12-09
+
+**Review result**: no way found to reach the admin area, learn or bypass the admin password, or modify data. Verified: every `/api/admin/*` handler goes through `authorizeMutation` (session + CSRF + same-origin + admin still exists); bcrypt hashes; all raw SQL is parameterized (`Prisma.sql` / tagged `$queryRaw`); no user input reaches `dangerouslySetInnerHTML`; strict security headers live; no secrets in the public repo or its history (only placeholders); the admin login email is not published anywhere; Supabase `anon`/`authenticated` roles have no grants on any public table (RLS itself is off - defense-in-depth candidate).
+
+**Fixed**:
+- Next.js 16.3.0 -> 16.5.1 (several published advisories incl. critical ones, and ISR cache-poisoning fixes relevant to the new CDN caching), zod 4.6.7, `postcss` override 8.5.10 -> 8.5.34, plus `npm audit fix`. `npm audit --omit=dev` now: 0 critical. Remaining: Prisma CLI internals (build-time only; fix needs Prisma 7) and exceljs's `unzipper`/`archiver` (the app only uses `xlsx.load`, never the streaming reader or disk extraction; admin-only uploads). Overriding `unzipper` to 0.12.x breaks the build (it requires `@aws-sdk/client-s3`) - don't.
+- Fake public URLs: edition and roster pages now check year/session against the cached editions list and school/center/wilaya/series against a cached per-edition directory (`getEditionDirectoryCached`) before any other query - 404 (rosters) or redirect to `/` (editions), so made-up URLs cost no database work.
+- Admin login: three throttles (`loginThrottlePolicies`): IP+email 5/15 min -> 30 min block; email from any IP 15 -> 15 min; IP across emails 20 -> 30 min. Tested in `tests/login-throttle.test.ts`.
+- `/api/track/pageview`: same-origin only, path must be a real public page, 30/min per instance.
+
+**Known, accepted**: public API rate limits are in-memory per instance (Vercel Firewall rules in the dashboard are the stronger option); JWT sessions are not revoked server-side on logout (8 h expiry); the stale local `VERCEL_ENVIRONMENT.md` (gitignored) holds already-rotated credentials and should be deleted.
+
+**Tooling note**: run Vitest from `C:\Projets\MthBac` (uppercase drive letter). From a lowercase `c:` cwd every suite fails with "Cannot read properties of undefined (reading 'config')".
+
 ## Standing rules for whoever continues this work
 
 - Never guess or invent academic data (subject names, coefficients, display order, any official BAC rule). If something can't be confirmed from an authoritative source, stop and ask.
